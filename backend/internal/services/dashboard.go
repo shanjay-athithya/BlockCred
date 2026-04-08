@@ -105,10 +105,10 @@ func (d *DashboardService) GetStudentData(userID string) (StudentData, error) {
 		return StudentData{}, err
 	}
 
-	// Filter certificates for this student
+	// Filter certificates for this student (omit revoked from student-facing aggregates)
 	var studentCerts []models.Certificate
 	for _, cert := range allCerts {
-		if cert.StudentID == user.StudentID {
+		if cert.StudentID == user.StudentID && cert.Status != models.CertStatusRevoked {
 			studentCerts = append(studentCerts, cert)
 		}
 	}
@@ -147,10 +147,10 @@ func (d *DashboardService) GetStudentCredentials(studentID string) (StudentCrede
 		return StudentCredentials{}, err
 	}
 
-	// Filter certificates for this student
+	// Filter certificates for this student (omit revoked from wallet / credential bundle)
 	var studentCerts []models.Certificate
 	for _, cert := range allCerts {
-		if cert.StudentID == studentID {
+		if cert.StudentID == studentID && cert.Status != models.CertStatusRevoked {
 			studentCerts = append(studentCerts, cert)
 		}
 	}

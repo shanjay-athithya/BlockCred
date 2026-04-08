@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { useStudentData } from "@/hooks/useApi";
@@ -24,7 +24,7 @@ export default function StudentDashboard() {
     const [copiedShareLink, setCopiedShareLink] = useState(false);
     const [activeTab, setActiveTab] = useState<"overview" | "certificates">("overview");
 
-    const fetchCertificates = async () => {
+    const fetchCertificates = useCallback(async () => {
         if (!user?.student_id) return;
         setCertificatesLoading(true);
         try {
@@ -55,11 +55,28 @@ export default function StudentDashboard() {
         } finally {
             setCertificatesLoading(false);
         }
-    };
+    }, [user?.student_id]);
 
     useEffect(() => {
         if (user?.student_id) fetchCertificates();
-    }, [user?.student_id]);
+    }, [user?.student_id, fetchCertificates]);
+
+    // Refetch when opening Certificates tab (avoids stale list after issuer revokes)
+    useEffect(() => {
+        if (activeTab === "certificates" && user?.student_id) {
+            fetchCertificates();
+        }
+    }, [activeTab, user?.student_id, fetchCertificates]);
+
+    useEffect(() => {
+        const onVisible = () => {
+            if (document.visibilityState === "visible" && user?.student_id) {
+                fetchCertificates();
+            }
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        return () => document.removeEventListener("visibilitychange", onVisible);
+    }, [user?.student_id, fetchCertificates]);
 
     useEffect(() => {
         if (typeof window !== "undefined") setShareOrigin(window.location.origin);

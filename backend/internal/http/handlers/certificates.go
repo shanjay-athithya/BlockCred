@@ -2,8 +2,10 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
+	"strings"
 
 	httpx "blockcred-backend/internal/http"
 	"blockcred-backend/internal/models"
@@ -111,7 +113,15 @@ func (h *CertificateHandler) ListCertificatesByStudent(w http.ResponseWriter, r 
 		return
 	}
 
-	httpx.JSON(w, http.StatusOK, true, "certificates retrieved", certificates)
+	// Student wallet: do not list revoked credentials as active holdings
+	active := make([]models.Certificate, 0, len(certificates))
+	for _, c := range certificates {
+		if c.Status != models.CertStatusRevoked {
+			active = append(active, c)
+		}
+	}
+
+	httpx.JSON(w, http.StatusOK, true, "certificates retrieved", active)
 }
 
 func (h *CertificateHandler) ListCertificatesByIssuer(w http.ResponseWriter, r *http.Request) {
@@ -133,6 +143,12 @@ func (h *CertificateHandler) ListCertificatesByIssuer(w http.ResponseWriter, r *
 }
 
 func (h *CertificateHandler) RevokeCertificate(w http.ResponseWriter, r *http.Request) {
+	user, ok := r.Context().Value("user").(models.User)
+	if !ok {
+		httpx.JSON(w, http.StatusUnauthorized, false, "user not authenticated", nil)
+		return
+	}
+
 	vars := mux.Vars(r)
 	certID, ok := vars["cert_id"]
 	if !ok {
@@ -148,8 +164,20 @@ func (h *CertificateHandler) RevokeCertificate(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	err := h.Certificates.RevokeCertificate(certID, req.Reason)
+	err := h.Certificates.RevokeCertificate(certID, req.Reason, user)
 	if err != nil {
+		if errors.Is(err, services.ErrCertificateRevokeForbidden) {
+			httpx.JSON(w, http.StatusForbidden, false, err.Error(), nil)
+			return
+		}
+		if err.Error() == "certificate is already revoked" {
+			httpx.JSON(w, http.StatusConflict, false, err.Error(), nil)
+			return
+		}
+		if strings.Contains(strings.ToLower(err.Error()), "certificate not found") {
+			httpx.JSON(w, http.StatusNotFound, false, "certificate not found", nil)
+			return
+		}
 		httpx.JSON(w, http.StatusInternalServerError, false, err.Error(), nil)
 		return
 	}

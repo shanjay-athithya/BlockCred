@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,9 @@ import (
 	"blockcred-backend/internal/models"
 	"blockcred-backend/internal/store"
 )
+
+// ErrCertificateRevokeForbidden is returned when the caller is not allowed to revoke.
+var ErrCertificateRevokeForbidden = errors.New("forbidden: only the issuing authority or system admin can revoke this certificate")
 
 type CertificateService struct {
 	store                store.Store
@@ -528,11 +532,26 @@ func (c *CertificateService) GetPublicStudentProfile(studentID string) (*models.
 	return publicProfile, nil
 }
 
-// RevokeCertificate revokes a certificate
-func (c *CertificateService) RevokeCertificate(certID, reason string) error {
+// RevokeCertificate revokes a certificate. Only the original issuer (IssuerID) or
+// system admin (ssn_main_admin) may revoke.
+func (c *CertificateService) RevokeCertificate(certID, reason string, actor models.User) error {
 	cert, err := c.store.GetCertificateByCertID(certID)
 	if err != nil {
 		return fmt.Errorf("certificate not found: %w", err)
+	}
+
+	if cert.Status == models.CertStatusRevoked {
+		return fmt.Errorf("certificate is already revoked")
+	}
+
+	actorID := actor.ID.Hex()
+	isIssuer := cert.IssuerID != "" && cert.IssuerID == actorID
+	isAdmin := actor.Role == models.RoleSSNMainAdmin ||
+		string(actor.Role) == "ssn_main_admin" ||
+		actor.RoleName == "SSN Main Admin"
+
+	if !isIssuer && !isAdmin {
+		return ErrCertificateRevokeForbidden
 	}
 
 	now := time.Now()

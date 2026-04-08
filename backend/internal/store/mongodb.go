@@ -888,8 +888,16 @@ func (s *MongoDBStore) UpdateCertificate(certID string, updates models.Certifica
 	defer cancel()
 
 	updates.UpdatedAt = time.Now()
-	
-	result, err := s.certificates.ReplaceOne(ctx, bson.M{"cert_id": certID}, updates)
+
+	// Use $set so we never replace the whole document (ReplaceOne + BSON omitempty could drop
+	// fields like student_user_id and effectively break queries or leave status unsynced).
+	set := bson.M{
+		"status":         updates.Status,
+		"revoked_at":     updates.RevokedAt,
+		"revoke_reason":  updates.RevokeReason,
+		"updated_at":     updates.UpdatedAt,
+	}
+	result, err := s.certificates.UpdateOne(ctx, bson.M{"cert_id": certID}, bson.M{"$set": set})
 	if err != nil {
 		return models.Certificate{}, fmt.Errorf("failed to update certificate: %w", err)
 	}

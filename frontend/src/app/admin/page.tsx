@@ -75,12 +75,13 @@ const AdminDashboard: React.FC = () => {
     const totalUsers = allUsers.length;
     const pendingUsers = allUsers.filter((u: any) => !u.is_approved && !u.is_active).length;
 
-    // Use stats from hook if available, otherwise use calculated stats
+    const totalIssuersCalc = Math.max(0, totalUsers - allStudents.length);
     const displayStats = {
-        total_users: stats?.total_users || totalUsers,
-        pending_users: stats?.pending_users || pendingUsers,
-        total_students: allStudents.length,
-        total_issuers: totalUsers - allStudents.length,
+        total_users: stats?.total_users ?? totalUsers,
+        pending_users: stats?.pending_users ?? pendingUsers,
+        total_students: stats?.total_students ?? allStudents.length,
+        total_issuers: stats?.total_issuers ?? totalIssuersCalc,
+        total_credentials: stats?.total_credentials ?? 0,
     };
 
     if (loading) {
@@ -138,12 +139,7 @@ const AdminDashboard: React.FC = () => {
 
             {/* Main Content */}
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-                {activeTab === 'overview' && (
-                    <OverviewTab
-                        displayStats={displayStats}
-                        onCreateUser={() => setShowCreateUser(true)}
-                    />
-                )}
+                {activeTab === 'overview' && <OverviewTab displayStats={displayStats} />}
                 {activeTab === 'users' && (
                     <UsersTab
                         users={users}
